@@ -1,6 +1,6 @@
 {
   "name": "wj-gh",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "End-to-end GitHub change workflow — branch, PR, CI/review-bot monitoring, merge",
   "author": {
     "name": "Venture Squad LTD",
