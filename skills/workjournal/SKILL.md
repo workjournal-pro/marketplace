@@ -4,7 +4,7 @@ description: Development journal for AI coding agents. Write entries capturing d
 compatibility: Requires Bash tool and internet access. Credentials stored in the user config directory (~/.config/workjournal/ on Linux/macOS, %APPDATA%\workjournal\ on Windows).
 metadata:
   author: Venture Squad LTD
-  version: "1.30"
+  version: "1.34"
 ---
 
 You are handling a `/workjournal` command for the Workjournal skill. The skill is a thin shell over the `workjournal` CLI: most invocations pass straight through to the CLI, with a small set of ergonomic shortcuts where the CLI alone can't do the job (because they need the agent to synthesise a title, correlate with the conversation, or drive an interactive picker).
@@ -26,12 +26,13 @@ Split `{args}` on the first whitespace to get `keyword` and the remainder. Route
 | *(empty)* | — | **Shortcut** — write entry with an auto-generated title |
 | `search`, `find`, `last`, `check`, `login`, `help` | — | **Shortcut** — see sections below |
 | `workspaces` | *(none)* | **Shortcut** — workspace picker (see below) |
-| `workspaces` | `list` / `get` / `select` | **CLI passthrough** |
+| `workspaces` | `list` / `get` / `select` / `update` | **CLI passthrough** — `update` is owner only: `-n` name, `-d` description (`-d ""` clears) |
 | `journals` | *(none)* | **Shortcut** — journal picker (see below) |
 | `journals` | `list` / `get` / `new` / `delete` / `select` / `rename` / `set-slug` / `update` / `select-prompt` / `unselect-prompt` | **CLI passthrough** |
 | `prompts` | `list` / `new` / `get` / `update` / `delete` | **CLI passthrough** — Plus/Pro feature; surfaces tier-rejection errors verbatim from the API |
 | `tags` | `list` / `get` / `new` / `update` / `delete` / `assign` / `unassign` | **CLI passthrough** — Plus+ feature (Pattern D, issue #239 + M5 rework #441). `new` and `assign` are Plus+-gated and surface tier-rejection errors verbatim; `update`, `delete`, and `unassign` are allowed at any tier so downgraded workspaces can scrub leftover data. |
 | `attachments` | `upload` / `list` / `delete` / `download` | **CLI passthrough** — file attachments (images + PDF, ≤5 MiB) per journal (issue #561). `upload <ws> <j> <file>` reads a local path and returns an id + URL; `delete` is destructive (confirm first). Over-quota uploads surface a tier-limit error verbatim. |
+| `graph` | `get` / `kinds` | **CLI passthrough** — knowledge graph (Pro; workspace owners and members, epic #1016). Search it with `find <ws> <query> --type graph`, then `graph get` the ids for a node's neighbours and the entries that state it. Kinds are per workspace: `graph kinds` lists the ones `find --type graph --kind` accepts (plus `none` for untyped entities). The graph is derived from entries and can lag a new entry by a minute or two; cite the entries' `wj:` addresses it returns, not the graph |
 | `journal`, `entries`, `contributors`, `invites`, `export`, `auth`, `config` | any | **CLI passthrough** — run `workjournal {args}` verbatim |
 | anything else | — | **Shortcut** — write entry, using `{args}` as the title |
 
@@ -114,14 +115,15 @@ The same two names mean the same thing in the API, the MCP tools and the CLI:
 | Shortcut | Searches | CLI call |
 |---|---|---|
 | `search <query>` | every journal you can see (your workspaces plus journals shared with you): keyword search, top 50 entries, no options | `npx --yes @workjournal/cli search "QUERY" --json` |
-| `find [<address>] <query> [--type rag] [--limit N] [--offset N]` | the journals you can see in `<address>` (a workspace, `wj:acme` / `acme`, or one journal, `wj:acme.eng` / `acme.eng`), or all of them when omitted, by keyword or meaning, with paging | `npx --yes @workjournal/cli find [<address>] "QUERY" [flags] --json` |
+| `find [<address>] <query> [--type rag\|graph] [--limit N] [--offset N] [--kind K] [--all]` | the journals you can see in `<address>` (a workspace, `wj:acme` / `acme`, or one journal, `wj:acme.eng` / `acme.eng`), or all of them when omitted, by keyword or meaning, with paging; with `--type graph`, the knowledge graph of the workspace in `<address>` | `npx --yes @workjournal/cli find [<address>] "QUERY" [flags] --json` |
 
 - Pass the query as **one quoted argument**. `search` takes nothing else: a flag or a second word is an error that points to `find`. `find` rejects more than two positionals rather than guessing which word is the address.
 - To search **one specific journal**, pass its address: `find wj:<ws>.<j> "QUERY"` (the `check` shortcut below does this for the selected journal). `entries search` / `entries semantic-search` are deprecated and stop working after Mon, 30 Nov 2026 23:59:59 GMT; don't use them.
 - `find --type rag` (semantic search) needs a workspace or journal address, owner or member access to its workspace, and the Plus plan. On a Free workspace or a shared-only journal the CLI prints the API message plus `try: --type=text`. Relay the message as-is and rerun without `--type rag`.
-- `find --limit N` (1–50, entries) and `--offset N` (text only) pass straight through.
+- `find --limit N` (1–50) and `--offset N` (text only) pass straight through.
+- `find <ws> "QUERY" --type graph [--kind K] [--all]` searches the workspace's knowledge graph instead of its entries. It needs a workspace address (not a journal), owner or member access, and the Pro plan; a 402/403 is relayed as-is. Each hit is a node (an entity, a decision or a proposal) with its `id`, `kind`, `name` and its `mentions` and `connections` counts, not an entry. `--kind K` keeps one kind (a kind from `graph kinds`, or `none`); `--kind decision` (or `proposal`) gives the current decisions on a topic, and `--all` also returns the ones a later one superseded. Follow up with `graph get <ws> <id>...` for the entries that state a node and its neighbours.
 
-Render results as a compact list: the hit's `address` (`wj:<ws>.<j>#<n>`), its date and title, and the first match excerpt. On empty results, say so and suggest broader terms. If the output reports more results, offer the suggested next command (`find … --offset N`).
+Render `text` and `rag` results as a compact list: the hit's `address` (`wj:<ws>.<j>#<n>`), its date and title, and the first match excerpt. If the output reports more results, offer the suggested next command (`find … --offset N`). Render `graph` results as a list of nodes: `name`, `kind` (say when it is superseded), the summary if there is one, the `mentions` and `connections` counts and the `id`. Graph results have no address and no paging (`--offset` is rejected): for more, raise `--limit` (up to 50) or narrow with `--kind`; for the entries behind a node, offer `graph get <ws> <id>`. On empty results, say so and suggest broader terms.
 
 ### `last [N]`
 
@@ -280,6 +282,7 @@ Print the reference block below and stop:
 /workjournal <title>                            Write a new entry with an explicit title
 /workjournal search <query>                     Search every journal you can see by keyword (top 50, no options)
 /workjournal find [<address>] <query> [--type rag] [--limit N] [--offset N]  Controlled search: one journal, one workspace or all, with paging; unscoped is keyword only (rag needs an address, Plus, and owner or member access to the workspace)
+/workjournal find <ws> <query> --type graph [--kind K] [--all] [--limit N]  Knowledge graph search (Pro; owner or member): nodes by name, alias or topic (K: a kind from `graph kinds`, or none; --kind decision for current decisions, --all: superseded too)
 /workjournal last [N]                           Show the last N entries (default 1, full body)
 /workjournal check                              Find entries relevant to the current conversation
 /workjournal workspaces                         Interactive workspace picker
@@ -287,7 +290,7 @@ Print the reference block below and stop:
 /workjournal login                              Authenticate with Workjournal (two-phase browser flow)
 
 Passthrough — run the CLI command verbatim:
-  /workjournal workspaces list|get|select       Manage workspaces
+  /workjournal workspaces list|get|select|update   Manage workspaces; `update <ws> -d "<text>"` (owner) sets what the workspace is about (-d "" clears), which the knowledge graph reads
   /workjournal journal                          Show selected journal details
   /workjournal journals list|get|new|delete|select|rename|set-slug|update   Manage journals (most take <ws> <j>; `list` accepts `shared-with-me` as <ws>; `select` always takes a real workspace slug); `update` patches name and/or description (-n / -d "" clears).
   /workjournal journals select-prompt <ws> <j> <slug>     Select a prompt from the journal's pool as active
@@ -297,7 +300,7 @@ Passthrough — run the CLI command verbatim:
   /workjournal entries update <ws> <j> <idx> [--tags a,b,c]   Replace the tag set (--tags "" clears)
   /workjournal entries search <ws> <j> <query>                 Deprecated (stops working after Mon, 30 Nov 2026 23:59:59 GMT): use /workjournal find wj:<ws>.<j> <query>
   /workjournal entries semantic-search <ws> <j> <query> [--limit N]  Deprecated (stops working after Mon, 30 Nov 2026 23:59:59 GMT): use /workjournal find wj:<ws>.<j> <query> --type rag
-  `workjournal search <query>` / `workjournal find [<address>] <query> [--type text|rag] [--limit N] [--offset N]`  Global search (POST /v1/search) / controlled search (POST /v1/find); reached via the `search` / `find` shortcuts. A query starting with `-` goes last, after `--`: `find wj:<ws>.<j> --type rag --json -- "-legacy auth"`
+  `workjournal search <query>` / `workjournal find [<address>] <query> [--type text|rag|graph] [--limit N] [--offset N] [--kind K] [--all]`  Global search (POST /v1/search) / controlled search (POST /v1/find; --kind and --all are for --type graph); reached via the `search` / `find` shortcuts. A query starting with `-` goes last, after `--`: `find wj:<ws>.<j> --type rag --json -- "-legacy auth"`
   /workjournal prompts list|new|get|update|delete <ws> …  Workspace prompts (Plus/Pro; parameters vary by command)
   /workjournal tags list|get|new|update|delete <ws> …                Workspace tag registry (Plus+; create gated, edit/delete not)
   /workjournal tags assign <ws> <j> <name>                            Make a registry tag usable on entries in this journal (Plus+)
@@ -306,6 +309,8 @@ Passthrough — run the CLI command verbatim:
   /workjournal attachments list <ws> <j>                              Files in a journal (id, type, size, linked entries)
   /workjournal attachments delete <ws> <j> <id>                       Delete a file (removes it + unlinks from entries)
   /workjournal attachments download <ws> <j> <id> [-p <path>]         Download a file's bytes
+  /workjournal graph get <ws> <id>... [--sources-offset N] [--neighbours-offset N]  Knowledge graph (Pro): 1 to 10 nodes by id, each with its neighbours (related nodes, relation, quote), turned-down alternatives and the entries that state it (wj: addresses); ids come from `find --type graph`; the two offsets need a single id
+  /workjournal graph kinds [<ws>]                                     The workspace's kinds (core and generated), node counts, untyped count, generation status
   /workjournal contributors list|delete <ws> <j> …    Contributors of a journal
   /workjournal invites list|new|delete <ws> <j> …  Pending invitations
   /workjournal export <ws> <j> [-f json|md|csv] [-p <path>]
@@ -354,6 +359,7 @@ When the routing rules above resolve to passthrough:
 | `/workjournal invites new acme engineering alice@example.com` | `workjournal invites new acme engineering alice@example.com --json` |
 | `/workjournal export acme engineering -f md -p /tmp/out.md` | `workjournal export acme engineering -f md -p /tmp/out.md` |
 | `/workjournal workspaces list` | `workjournal workspaces list --json` |
+| `/workjournal workspaces update acme -d "Agency building WordPress sites"` | `workjournal workspaces update acme -d "Agency building WordPress sites" --json` (owner only; 403 surfaced verbatim) |
 | `/workjournal journals list acme` | `workjournal journals list acme --json` |
 | `/workjournal journals new acme "Engineering"` | `workjournal journals new acme "Engineering" --json` |
 | `/workjournal journals rename acme staging "Staging Notes"` | `workjournal journals rename acme staging "Staging Notes" --json` |
@@ -376,6 +382,12 @@ When the routing rules above resolve to passthrough:
 | `/workjournal attachments upload acme engineering ./diagram.png` | `workjournal attachments upload acme engineering ./diagram.png --json` |
 | `/workjournal attachments list acme engineering` | `workjournal attachments list acme engineering --json` |
 | `/workjournal attachments delete acme engineering 1f0c…` | *confirm* → `workjournal attachments delete acme engineering 1f0c…` |
+| `/workjournal find acme supabase --type graph` | `workjournal find acme supabase --type graph --json` (Pro; 402 surfaced verbatim below Pro) |
+| `/workjournal find acme "auth proxy" --type graph --kind decision` | `workjournal find acme "auth proxy" --type graph --kind decision --json` (current decisions; add `--all` for superseded ones) |
+| `/workjournal find acme "auth proxy" --type graph --kind proposal` | `workjournal find acme "auth proxy" --type graph --kind proposal --json` (what is still open) |
+| `/workjournal graph get acme <id>` | `workjournal graph get acme <id> --json` |
+| `/workjournal graph get acme <id> <id>` | `workjournal graph get acme <id> <id> --json` (up to 10 ids) |
+| `/workjournal graph kinds acme` | `workjournal graph kinds acme --json` |
 | `/workjournal auth whoami` | `workjournal auth whoami` |
 | `/workjournal config show` | `workjournal config show` |
 

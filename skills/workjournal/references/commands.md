@@ -30,7 +30,7 @@ This is the canonical way to cite an entry back to a user. Addresses survive ent
 | `/workjournal` | Write a new entry (title auto-generated from the conversation) |
 | `/workjournal <title>` | Write a new entry with an explicit title |
 | `/workjournal search <query>` | Call `workjournal search "<query>"` (global keyword search: own workspaces + shared with you; top 50, no options) |
-| `/workjournal find [<address>] <query> [--type rag] [--limit N] [--offset N]` | Call `workjournal find [<address>] "<query>" …` (controlled search over one journal, one workspace or all; rag needs a workspace or journal address, Plus + membership) |
+| `/workjournal find [<address>] <query> [--type rag\|graph] [--limit N] [--offset N] [--kind K] [--all]` | Call `workjournal find [<address>] "<query>" …` (controlled search over one journal, one workspace or all; rag needs a workspace or journal address, Plus + membership; `--type graph` searches a workspace's knowledge graph and needs a workspace address, Pro + membership) |
 | `/workjournal last [N]` | Resolve active selection, then call `workjournal entries last <ws> <j> [N]` — full body |
 | `/workjournal check` | Orchestrates 2–4 search calls based on the current conversation |
 | `/workjournal workspaces` | Numbered picker for switching the active workspace |
@@ -49,6 +49,7 @@ When the first word + sub maps to a real CLI invocation (per the dispatch table 
 | `workspaces list` | List workspaces you belong to |
 | `workspaces get <ws>` | Show details of a workspace |
 | `workspaces select <ws>` | Set active workspace in project-config |
+| `workspaces update <ws> [-n <name>] [-d <description>]` | Owner only: rename the workspace and/or set what it is about (`-d ""` clears). The knowledge graph reads the description; the owner can regenerate the workspace's kinds from the workspace settings in the web app |
 
 (There is no `workspaces new` from the CLI — workspace creation is API-only until the paid-tier signup flow ships.)
 
@@ -87,7 +88,7 @@ The old `journal entries …` / `journal contributors …` etc. forms are gone. 
 | `entries search <ws> <j> <query>` | **Deprecated** (stops working after Mon, 30 Nov 2026 23:59:59 GMT): use `find wj:<ws>.<j> <query>`. Search entries by keyword (Postgres full-text) |
 | `entries semantic-search <ws> <j> <query> [--limit N]` | **Deprecated** (stops working after Mon, 30 Nov 2026 23:59:59 GMT): use `find wj:<ws>.<j> <query> --type rag`. Semantic (RAG) search over a journal (Plus+) — ranks chunks by cosine similarity, returns chunks not entries. Surfaces 402 verbatim on Free. |
 | `search <query>` | Simple global keyword search (`POST /v1/search`): every journal the caller can see, top 50, no flags. A flag or second argument errors with a pointer to `find`. |
-| `find [<address>] <query> [--type text\|rag] [--limit N] [--offset N]` | Controlled search (`POST /v1/find`). No address = global (text only); `<address>` is `wj:<ws>` / `wj:<ws>.<j>`, or the same without `wj:`; an entry address is rejected. One ranked hit per entry with `address` + `matches[]`. On a rag 402/403 prints the API message plus `try: --type=text`, exit 1. |
+| `find [<address>] <query> [--type text\|rag\|graph] [--limit N] [--offset N] [--kind K] [--all]` | Controlled search (`POST /v1/find`). No address = global (text only); `<address>` is `wj:<ws>` / `wj:<ws>.<j>`, or the same without `wj:`; an entry address is rejected. For `text` and `rag`, one ranked hit per entry with `address` + `matches[]`; for `graph`, one hit per knowledge-graph node (`id`, `kind`, `name`, counts; no address, no `--offset`). On a rag or graph 402/403 prints the API message plus `try: --type=text`, exit 1. `--type graph` (Pro; owner or member; workspace address only) searches the knowledge graph and returns one node per hit (`id`, `kind`, `name`, `mentions`, `connections`, `superseded`); `--kind K` keeps one kind (from `graph kinds`, or `none`) and `--all` includes superseded decisions and proposals. |
 
 ### Attachments (`/workjournal attachments …`)
 
