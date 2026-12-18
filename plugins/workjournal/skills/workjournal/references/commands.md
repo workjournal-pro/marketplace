@@ -81,7 +81,7 @@ The old `journal entries …` / `journal contributors …` etc. forms are gone. 
 |---|---|
 | `entries list <ws> <j>` | List entries (slim — no body) |
 | `entries last <ws> <j> [N]` | Last N entries with full body |
-| `entries get <ws> <j> <index>` | Fetch a single entry by index |
+| `entries get <ws> <j> <index>` | Fetch a single entry by index. On Pro, for the workspace owner and members, it also returns `graph_nodes`: the knowledge-graph nodes the entry states (`id`, `kind`, `name`, `summary`), with ids for `graph get` |
 | `entries write <ws> <j> -t <title> -s <summary> -b <body>` | Create an entry (title required, ≤80 chars) |
 | `entries update <ws> <j> <index> [-t <title>] [-s <summary>] [-b <file>\|-]` | Update title, summary, and/or body of an existing entry. At least one field required; `-b -` reads stdin |
 | `entries delete <ws> <j> <index>` | Delete an entry (destructive) |
